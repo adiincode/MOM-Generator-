@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Meeting Minutes Generator</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#f4f6fb;color:#1c2333;margin:0;padding:24px 16px}
+  main{max-width:760px;margin:auto}
+  section{background:#fff;border-radius:12px;padding:20px;margin-top:16px;box-shadow:0 2px 10px #0001}
+  textarea{width:100%;box-sizing:border-box;min-height:200px;padding:12px;font:inherit;border:1px solid #ccd;border-radius:8px}
+  button,select{font:inherit;padding:9px 16px;border-radius:8px;border:1px solid #ccd;margin:8px 8px 0 0}
+  button{background:#3451d1;color:#fff;border:0;cursor:pointer}
+  button:disabled{opacity:.6}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid #e5e7ef}
+  #error{color:#b00020}
+</style>
+</head>
+<body>
+<main>
+  <h1>AI Meeting Minutes Generator</h1>
+  <section>
+    <label for="transcript">Transcript (one speaker per line, like <b>Name: text</b>)</label>
+    <textarea id="transcript"></textarea>
+    <select id="mode" aria-label="Mode">
+      <option value="offline">Offline mode</option>
+      <option value="ai">AI mode (sends text to Google Gemini)</option>
+    </select>
+    <button id="go">Generate minutes</button>
+    <button id="sample">Load sample</button>
+    <p id="error" role="alert"></p>
+  </section>
+  <section id="output" hidden>
+    <div id="result"></div>
+    <button id="copy">Copy as text</button>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLE = `Aditya: The login page crashes when a session expires.
+Neha: We decided to postpone the demo until the fix passes testing.
+Rahul: I will fix the login issue by Thursday.
+Priya: I will test the fix by Friday noon.
+Aditya: Who will inform the client?
+Priya: Next meeting is Friday at 3 PM.`;
+
+function add(tag, text, parent = $("result")) {
+  const el = document.createElement(tag);
+  el.textContent = text;   // textContent keeps transcript text from running as HTML
+  parent.appendChild(el);
+  return el;
+}
+function list(title, items) {
+  add("h3", title);
+  if (!items.length) return add("p", "None found.");
+  const ul = add("ul", "");
+  items.forEach(i => add("li", i, ul));
+}
+function show(m) {
+  $("result").textContent = "";
+  add("h3", "Summary"); add("p", m.summary);
+  list("Decisions", m.decisions);
+  add("h3", "Action items");
+  if (m.actions.length) {
+    const table = add("table", "");
+    const head = add("tr", "", table);
+    ["Owner", "Task", "Deadline"].forEach(h => add("th", h, head));
+    m.actions.forEach(a => {
+      const row = add("tr", "", table);
+      [a.owner, a.task, a.deadline].forEach(v => add("td", v, row));
+    });
+  } else add("p", "None found.");
+  list("Open questions", m.questions);
+  add("h3", "Next meeting"); add("p", m.next_meeting || "Not mentioned.");
+  $("output").hidden = false;
+}
+
+$("sample").onclick = () => $("transcript").value = SAMPLE;
+$("go").onclick = async () => {
+  $("error").textContent = "";
+  $("output").hidden = true;
+  $("go").disabled = true;
+  $("go").textContent = "Working...";
+  try {
+    const res = await fetch("/generate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({transcript: $("transcript").value, mode: $("mode").value})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    show(data);
+  } catch (e) {
+    $("error").textContent = e.message;
+  }
+  $("go").disabled = false;
+  $("go").textContent = "Generate minutes";
+};
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText($("result").innerText);
+  $("copy").textContent = "Copied";
+  setTimeout(() => $("copy").textContent = "Copy as text", 1500);
+};
+</script>
+</body>
+</html>
